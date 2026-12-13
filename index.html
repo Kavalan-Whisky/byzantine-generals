@@ -1,0 +1,573 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>拜占庭將軍問題模擬器｜OM(m) 口頭訊息演算法</title>
+<style>
+:root{--bg:#14100c;--panel:#211a13;--panel2:#2a2117;--ink:#f3e9d7;--muted:#c9b896;--gold:#e0a83c;--red:#e05252;--blue:#4f9dde;--green:#57b96a;--line:#4a3a26;--radius:14px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:radial-gradient(1000px 500px at 50% -100px,#3a2a16,var(--bg));color:var(--ink);line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding:16px 14px 40px}
+header{text-align:center;padding:22px 6px 8px}
+h1{margin:.1em 0;font-size:clamp(1.55rem,5vw,2.5rem);letter-spacing:.02em}
+h1 .gold{color:var(--gold)}
+.sub{color:var(--muted);max-width:760px;margin:.4em auto}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin:14px 0;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+h2{margin:.1em 0 .6em;font-size:1.15rem;color:var(--gold)}
+h3{margin:.8em 0 .3em;font-size:1rem}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:760px){.grid{grid-template-columns:1fr 1fr}.grid3{grid-template-columns:repeat(3,1fr)}}
+label{display:block;font-size:.9rem;color:var(--muted);margin:.45em 0 .2em}
+input,select{width:100%;padding:9px 10px;border-radius:9px;border:1px solid var(--line);background:#171208;color:var(--ink);font-size:1rem}
+input[type=range]{padding:0}
+button{cursor:pointer;border:1px solid var(--line);background:#372a18;color:var(--ink);border-radius:10px;padding:9px 14px;font-size:.95rem}
+button:hover{background:#46361f}
+button.primary{background:var(--gold);color:#241a08;font-weight:700;border-color:var(--gold)}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>*{flex:0 1 auto}
+.presets button{font-size:.86rem;padding:7px 10px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.85rem;font-weight:700}
+.badge.ok{background:rgba(87,185,106,.18);color:#8fe0a0;border:1px solid var(--green)}
+.badge.bad{background:rgba(224,82,82,.16);color:#ff9c9c;border:1px solid var(--red)}
+.badge.info{background:rgba(79,157,222,.16);color:#9ccdf5;border:1px solid var(--blue)}
+#stage{width:100%;height:auto;display:block;background:radial-gradient(circle at 50% 45%,#2c2113,#191208);border:1px solid var(--line);border-radius:12px}
+.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:.88rem;color:var(--muted);margin-top:8px}
+.sw{display:inline-block;width:22px;height:4px;border-radius:2px;vertical-align:middle;margin-right:6px}
+.msglist{max-height:300px;overflow:auto;margin:0;padding-left:1.3em;font-size:.92rem}
+.msglist li{margin:.25em 0}
+.atk{color:#ff8f8f;font-weight:700}.ret{color:#8fc6f2;font-weight:700}
+table{width:100%;border-collapse:collapse;font-size:.92rem}
+th,td{border-bottom:1px solid var(--line);padding:7px 6px;text-align:left;vertical-align:top}
+th{color:var(--gold)}
+.decision{font-weight:800}
+small,.muted{color:var(--muted)}
+.checks{display:flex;flex-wrap:wrap;gap:6px}
+.checks label{display:flex;gap:5px;align-items:center;background:#171208;border:1px solid var(--line);border-radius:999px;padding:5px 10px;margin:0;color:var(--ink);cursor:pointer}
+.checks input{width:auto}
+.verdict{font-size:1.05rem;font-weight:700;padding:12px;border-radius:12px;border:1px solid var(--line);background:#171208}
+code{background:#171208;padding:1px 6px;border-radius:6px;color:#ffd98a}
+footer{color:var(--muted);font-size:.86rem;text-align:center;padding:18px 10px;border-top:1px solid var(--line);margin-top:24px}
+.stepbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.stepbar input[type=range]{flex:1 1 140px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>🏰 拜占庭將軍問題 <span class="gold">模擬器</span></h1>
+  <p class="sub">一群將軍必須就「進攻」或「撤退」達成一致，但其中有叛徒會對不同人說不同的話。本頁真正實作 Lamport、Shostak 與 Pease 的 <strong>OM(m) 口頭訊息（Oral Messages）</strong>遞迴演算法，逐步呈現每一輪訊息與每位忠誠將軍的決策。</p>
+</header>
+
+<section class="card">
+  <h2>⚙️ 情境設定</h2>
+  <div class="row presets" id="presets">
+    <button data-preset="loyal4">✅ N=4, f=1 指揮官忠誠</button>
+    <button data-preset="traitorCmd4">🕵️ N=4, f=1 指揮官是叛徒</button>
+    <button data-preset="fail3">❌ N=3, f=1（不可能）</button>
+    <button data-preset="seven">🏯 N=7, f=2</button>
+    <button data-preset="six">⚠️ N=6, f=2（門檻外）</button>
+    <button data-preset="ten">👑 N=10, f=3</button>
+  </div>
+  <div class="grid grid3">
+    <div>
+      <label for="nInput">將軍總數 N（3–12）</label>
+      <input id="nInput" type="number" min="3" max="12" step="1" value="4">
+      <label for="fInput">叛徒上限 f（0–3，OM 遞迴深度 m = f）</label>
+      <input id="fInput" type="number" min="0" max="3" step="1" value="1">
+      <label for="orderSel">指揮官命令</label>
+      <select id="orderSel"><option value="attack">⚔️ 進攻 Attack</option><option value="retreat">🏳️ 撤退 Retreat</option></select>
+    </div>
+    <div>
+      <label for="strategySel">叛徒策略</label>
+      <select id="strategySel">
+        <option value="split">分裂 Split：對一半人說真話、另一半說反話</option>
+        <option value="opposite">永遠相反 Opposite：收到什麼就轉述相反值</option>
+        <option value="random">隨機 Random：以種子亂數決定（可重現）</option>
+        <option value="always-attack">永遠喊進攻</option>
+        <option value="always-retreat">永遠喊撤退</option>
+      </select>
+      <label for="seedInput">隨機種子 Seed</label>
+      <input id="seedInput" type="number" step="1" value="42">
+      <label for="cmdSel">指揮官（Commander）</label>
+      <select id="cmdSel"></select>
+    </div>
+    <div>
+      <label>叛徒名單（勾選；數量應 ≤ f）</label>
+      <div class="checks" id="traitorChecks"></div>
+      <p><span id="thresholdBadge" class="badge info"></span></p>
+      <p class="muted" id="thresholdText"></p>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="primary" id="runBtn">▶ 執行 OM(f) 模擬</button>
+    <button id="randomTraitorsBtn">🎲 隨機挑選叛徒</button>
+  </div>
+  <p class="muted">提示：把 f 設得比實際叛徒多，代表將軍們以更深的遞迴防範（訊息量會暴增）；把 f 設得比實際少，則演算法可能被攻破——這正是可以親手驗證的地方。</p>
+</section>
+
+<section class="card">
+  <h2>📨 訊息輪次視覺化</h2>
+  <div class="stepbar">
+    <button id="prevBtn">◀ 上一輪</button>
+    <input id="stepRange" type="range" min="0" max="1" step="1" value="0" aria-label="輪次">
+    <button id="nextBtn">下一輪 ▶</button>
+    <button id="playBtn">⏵ 自動播放</button>
+    <strong id="stepLabel"></strong>
+  </div>
+  <svg id="stage" viewBox="0 0 640 460" role="img" aria-label="將軍與訊息圖"></svg>
+  <div class="legend">
+    <span><span class="sw" style="background:#e05252"></span>訊息：進攻</span>
+    <span><span class="sw" style="background:#4f9dde"></span>訊息：撤退</span>
+    <span>👑 指揮官</span><span>🛡️ 忠誠將軍</span><span>🕵️ 叛徒（真實身分，僅觀眾可見）</span>
+  </div>
+  <h3 id="roundTitle"></h3>
+  <ol class="msglist" id="msgList"></ol>
+</section>
+
+<section class="card">
+  <h2>🧾 每位將軍的決策</h2>
+  <div class="verdict" id="verdict"></div>
+  <div style="overflow-x:auto">
+  <table>
+    <thead><tr><th>將軍</th><th>身分</th><th>收集到的票（直達 + 轉述結果）</th><th>多數決</th><th>最終決策</th></tr></thead>
+    <tbody id="decisionBody"></tbody>
+  </table>
+  </div>
+  <p class="muted">平手時依經典 OM 規則採用預設值「撤退」；多數決只看票的集合、不看是誰投的，這是指揮官為叛徒時忠誠者仍能一致的關鍵。叛徒的「決策」只是演算法算出的值，叛徒實際行動不受約束。</p>
+</section>
+
+<section class="card">
+  <h2>📚 原理解說</h2>
+  <div class="grid">
+    <div>
+      <h3>問題定義</h3>
+      <p>拜占庭將軍問題（1982）要求同時滿足：<strong>一致性（Agreement）</strong>——所有忠誠將軍做出相同決策；<strong>有效性（Validity）</strong>——若指揮官忠誠，忠誠將軍必須執行他的命令。叛徒可以任意說謊、對不同人說不同話，甚至不說話。</p>
+      <h3>OM(m) 演算法</h3>
+      <p><code>OM(0)</code>：指揮官把值送給每位副將，副將直接採用收到的值。<code>OM(m)</code>（m&gt;0）：指揮官送值給每位副將；每位副將再以自己收到的值為命令，對其他副將執行 <code>OM(m−1)</code>；最後每位副將對「直達值 + 每位同僚轉述的結果」取多數決。容忍 f 個叛徒需要 m = f，共 f+1 輪訊息。</p>
+    </div>
+    <div>
+      <h3>為什麼需要 N ≥ 3f + 1？</h3>
+      <p>當 N ≤ 3f 時，忠誠將軍無法區分「指揮官是叛徒、正在說謊」與「同僚是叛徒、正在誣陷指揮官」這兩種世界，任何演算法都可能被迫不一致——這是已證明的下界，不只是 OM 的限制。試試預設情境「N=3, f=1」：忠誠指揮官下令進攻，叛徒副將向另一位副將謊稱撤退，該副將收到一進一退、平手預設撤退，於是與指揮官決策分裂。</p>
+      <h3>若訊息可以簽章？</h3>
+      <p>口頭訊息假設叛徒可以偽造轉述內容。若使用不可偽造的數位簽章（SM(m) 演算法），轉述鏈可驗證，任意 f &lt; N 都能達成一致——現代區塊鏈與 BFT 共識（如 PBFT、Tendermint）正是建立在簽章與 N ≥ 3f + 1 的組合上。</p>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p><strong>免責聲明：</strong>本網站僅供教育與資訊用途，模擬結果為演算法教學示範，不構成任何軍事、資安或投資建議。叛徒策略為簡化模型，實際分散式系統另有網路延遲、訊息遺失等考量。</p>
+</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= Core: OM(m) Oral Messages ================= */
+var VALUES = ["attack", "retreat"];
+function flip(v){ return v === "attack" ? "retreat" : "attack"; }
+function mulberry32(seed){
+  var a = (seed >>> 0) || 1;
+  return function(){
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    var t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+function majority(values, defaultValue){
+  var def = defaultValue || "retreat";
+  var atk = 0, ret = 0;
+  values.forEach(function(v){ if(v === "attack") atk++; else if(v === "retreat") ret++; });
+  if(atk > ret) return "attack";
+  if(ret > atk) return "retreat";
+  return def;
+}
+/* What a traitor actually sends, given the value it is supposed to relay.
+   ctx: {sender, recipient, recipients (sorted list), intended, round, rng} */
+function traitorSend(strategy, ctx){
+  switch(strategy){
+    case "opposite": return flip(ctx.intended);
+    case "always-attack": return "attack";
+    case "always-retreat": return "retreat";
+    case "random": return ctx.rng() < 0.5 ? "attack" : "retreat";
+    case "split": {
+      var idx = ctx.recipients.indexOf(ctx.recipient);
+      var half = Math.ceil(ctx.recipients.length / 2);
+      return idx < half ? ctx.intended : flip(ctx.intended);
+    }
+    default: throw new Error("unknown strategy: " + strategy);
+  }
+}
+var STRATEGIES = ["split", "opposite", "random", "always-attack", "always-retreat"];
+
+/*
+ * runOM({n, f, m, order, commander, traitors, strategy, seed, defaultValue})
+ *  - n: total generals (>=2), ids 0..n-1
+ *  - f: assumed traitor bound; recursion depth m defaults to f
+ *  - order: "attack" | "retreat" (commander's nominal order)
+ *  - traitors: array of ids (may include commander)
+ *  - strategy: traitor behaviour, applied to every traitor send
+ * Returns {decisions, loyalDecisions, agreement, validity, messages, rounds,
+ *          votes, messageCount, thresholdOk, maxTolerable, ...}
+ * messages: [{round, from, to, value, intended, lied, path}]
+ * votes: {lieutenantId: [{from, value, kind:"direct"|"relay"}]}
+ */
+function runOM(opts){
+  opts = opts || {};
+  var n = opts.n, f = (opts.f == null ? 1 : opts.f);
+  var m = (opts.m == null ? f : opts.m);
+  var order = opts.order || "attack";
+  var commander = (opts.commander == null ? 0 : opts.commander);
+  var traitors = (opts.traitors || []).slice();
+  var strategy = opts.strategy || "split";
+  var seed = (opts.seed == null ? 42 : opts.seed);
+  var defaultValue = opts.defaultValue || "retreat";
+  if(!Number.isInteger(n) || n < 2) throw new RangeError("n must be an integer >= 2");
+  if(n > 20) throw new RangeError("n too large (max 20)");
+  if(!Number.isInteger(f) || f < 0) throw new RangeError("f must be an integer >= 0");
+  if(!Number.isInteger(m) || m < 0 || m > 6) throw new RangeError("m must be an integer 0..6");
+  if(VALUES.indexOf(order) < 0) throw new RangeError("order must be attack or retreat");
+  if(VALUES.indexOf(defaultValue) < 0) throw new RangeError("defaultValue must be attack or retreat");
+  if(!Number.isInteger(commander) || commander < 0 || commander >= n) throw new RangeError("commander out of range");
+  if(STRATEGIES.indexOf(strategy) < 0) throw new RangeError("unknown strategy: " + strategy);
+  traitors.forEach(function(t){
+    if(!Number.isInteger(t) || t < 0 || t >= n) throw new RangeError("traitor id out of range: " + t);
+  });
+  if(new Set(traitors).size !== traitors.length) throw new RangeError("duplicate traitor ids");
+  /* message-count guard: branching is roughly P(n-1, m+1) */
+  var est = 1, term = 1;
+  for(var i = 0; i <= m; i++){ term *= Math.max(1, n - 1 - i); est += term; }
+  if(est > 400000) throw new RangeError("message explosion: reduce n or m");
+
+  var traitorSet = new Set(traitors);
+  var rng = mulberry32(seed);
+  var messages = [];
+  var topVotes = {};
+
+  /* One OM(depth) instance: `cmd` sends `intended` to `recipients`.
+     Returns {recipientId: value that recipient obtains from this instance}.
+     round = distance from the top-level send (1-based). */
+  function om(cmd, recipients, intended, depth, round, path){
+    var received = {};
+    recipients.forEach(function(r){
+      var sent = traitorSet.has(cmd)
+        ? traitorSend(strategy, {sender: cmd, recipient: r, recipients: recipients, intended: intended, round: round, rng: rng})
+        : intended;
+      received[r] = sent;
+      messages.push({round: round, from: cmd, to: r, value: sent, intended: intended,
+                     lied: sent !== intended, depth: depth, path: path.slice()});
+    });
+    if(depth === 0) return received;
+    /* each recipient relays via OM(depth-1) to the other recipients */
+    var relayResults = {}; /* relayResults[j][i] = value i obtained from j's sub-instance */
+    recipients.forEach(function(j){
+      var others = recipients.filter(function(x){ return x !== j; });
+      relayResults[j] = om(j, others, received[j], depth - 1, round + 1, path.concat([j]));
+    });
+    var out = {};
+    recipients.forEach(function(i){
+      var votes = [{from: cmd, value: received[i], kind: "direct"}];
+      recipients.forEach(function(j){
+        if(j !== i) votes.push({from: j, value: relayResults[j][i], kind: "relay"});
+      });
+      out[i] = majority(votes.map(function(v){ return v.value; }), defaultValue);
+      if(round === 1) topVotes[i] = votes;
+    });
+    return out;
+  }
+
+  var lieutenants = [];
+  for(var g = 0; g < n; g++) if(g !== commander) lieutenants.push(g);
+  var lieutenantResults = om(commander, lieutenants, order, m, 1, [commander]);
+  if(m === 0){
+    lieutenants.forEach(function(i){
+      topVotes[i] = [{from: commander, value: lieutenantResults[i], kind: "direct"}];
+    });
+  }
+
+  var decisions = {};
+  for(var d = 0; d < n; d++){
+    decisions[d] = (d === commander) ? order : lieutenantResults[d];
+  }
+  var loyal = [];
+  for(var l = 0; l < n; l++) if(!traitorSet.has(l)) loyal.push(l);
+  var loyalDecisions = loyal.map(function(id){ return decisions[id]; });
+  var agreement = loyalDecisions.every(function(v){ return v === loyalDecisions[0]; });
+  var commanderLoyal = !traitorSet.has(commander);
+  var validity = commanderLoyal ? loyalDecisions.every(function(v){ return v === order; }) : null;
+
+  var rounds = [];
+  messages.forEach(function(msg){
+    while(rounds.length < msg.round) rounds.push([]);
+    rounds[msg.round - 1].push(msg);
+  });
+
+  return {
+    n: n, f: f, m: m, order: order, commander: commander,
+    traitors: traitors.slice(), strategy: strategy, seed: seed,
+    defaultValue: defaultValue,
+    decisions: decisions, votes: topVotes,
+    loyal: loyal, loyalDecisions: loyalDecisions,
+    agreement: agreement, validity: validity, commanderLoyal: commanderLoyal,
+    messages: messages, rounds: rounds, messageCount: messages.length,
+    roundCount: rounds.length,
+    thresholdOk: n >= 3 * f + 1,
+    maxTolerable: Math.floor((n - 1) / 3)
+  };
+}
+
+/* ================= UI ================= */
+var $ = function(id){ return document.getElementById(id); };
+var state = { result: null, step: 0, timer: null };
+var NAMES = ["甲","乙","丙","丁","戊","己","庚","辛","壬","癸","子","丑"];
+function gname(id, res){
+  return "將軍" + NAMES[id] + "（#" + id + "）" + (res && id === res.commander ? " 👑" : "");
+}
+function vlabel(v){ return v === "attack" ? "⚔️ 進攻" : "🏳️ 撤退"; }
+function vspan(v){ return '<span class="' + (v === "attack" ? "atk" : "ret") + '">' + vlabel(v) + "</span>"; }
+
+function rebuildSelectors(keepTraitors){
+  var n = Math.max(3, Math.min(12, parseInt($("nInput").value, 10) || 4));
+  $("nInput").value = n;
+  var cmdSel = $("cmdSel"), prevCmd = parseInt(cmdSel.value, 10);
+  cmdSel.innerHTML = "";
+  for(var i = 0; i < n; i++){
+    var o = document.createElement("option");
+    o.value = i; o.textContent = gname(i, null);
+    cmdSel.appendChild(o);
+  }
+  cmdSel.value = (prevCmd >= 0 && prevCmd < n) ? prevCmd : 0;
+  var prev = keepTraitors ? selectedTraitors() : null;
+  var box = $("traitorChecks"); box.innerHTML = "";
+  for(var j = 0; j < n; j++){
+    var lab = document.createElement("label");
+    var cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = j; cb.className = "traitorCb";
+    if(prev && prev.indexOf(j) >= 0) cb.checked = true;
+    cb.addEventListener("change", updateThreshold);
+    lab.appendChild(cb);
+    lab.appendChild(document.createTextNode("🕵️ " + NAMES[j] + " #" + j));
+    box.appendChild(lab);
+  }
+  updateThreshold();
+}
+function selectedTraitors(){
+  return Array.prototype.slice.call(document.querySelectorAll(".traitorCb:checked"))
+    .map(function(cb){ return parseInt(cb.value, 10); });
+}
+function setTraitors(ids){
+  document.querySelectorAll(".traitorCb").forEach(function(cb){
+    cb.checked = ids.indexOf(parseInt(cb.value, 10)) >= 0;
+  });
+  updateThreshold();
+}
+function updateThreshold(){
+  var n = parseInt($("nInput").value, 10) || 4;
+  var f = parseInt($("fInput").value, 10) || 0;
+  var ok = n >= 3 * f + 1;
+  var badge = $("thresholdBadge");
+  badge.className = "badge " + (ok ? "ok" : "bad");
+  badge.textContent = ok ? "✅ N=" + n + " ≥ 3f+1=" + (3 * f + 1) : "❌ N=" + n + " < 3f+1=" + (3 * f + 1);
+  $("thresholdText").textContent = "N=" + n + " 最多可容忍 f=" + Math.floor((n - 1) / 3) +
+    " 個叛徒；目前勾選 " + selectedTraitors().length + " 個叛徒（f=" + f + "）。" +
+    (ok ? "在此門檻內，OM(f) 保證一致性與有效性。" : "低於門檻：不存在任何演算法能保證一致，下列模擬可能出現分裂。");
+}
+function readConfig(){
+  return {
+    n: parseInt($("nInput").value, 10),
+    f: parseInt($("fInput").value, 10),
+    order: $("orderSel").value,
+    strategy: $("strategySel").value,
+    seed: parseInt($("seedInput").value, 10) || 0,
+    commander: parseInt($("cmdSel").value, 10),
+    traitors: selectedTraitors()
+  };
+}
+function run(){
+  stopPlay();
+  var cfg = readConfig();
+  try{ state.result = runOM(cfg); }
+  catch(e){ $("verdict").textContent = "⚠️ " + e.message; return; }
+  state.step = 0;
+  var range = $("stepRange");
+  range.max = state.result.roundCount; /* extra final step = decisions */
+  range.value = 0;
+  render();
+}
+function pos(id, n){
+  var cx = 320, cy = 230, r = Math.min(185, 90 + n * 12);
+  var ang = -Math.PI / 2 + id * 2 * Math.PI / n;
+  return {x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang)};
+}
+function render(){
+  var res = state.result; if(!res) return;
+  var step = state.step, isFinal = step >= res.roundCount;
+  $("stepLabel").textContent = isFinal
+    ? "最終決策（共 " + res.messageCount + " 則訊息）"
+    : "第 " + (step + 1) + " / " + res.roundCount + " 輪（本輪 " + res.rounds[step].length + " 則訊息）";
+  $("prevBtn").disabled = step <= 0;
+  $("nextBtn").disabled = isFinal;
+  /* --- SVG --- */
+  var svg = "";
+  var msgs = isFinal ? [] : res.rounds[step];
+  /* aggregate parallel messages between same pair for readability */
+  var seen = {};
+  msgs.forEach(function(msg){
+    var key = msg.from + ">" + msg.to + ">" + msg.value;
+    seen[key] = (seen[key] || 0) + 1;
+  });
+  Object.keys(seen).forEach(function(key){
+    var p = key.split(">"), from = +p[0], to = +p[1], val = p[2], cnt = seen[key];
+    var a = pos(from, res.n), b = pos(to, res.n);
+    var dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    var ux = dx / len, uy = dy / len;
+    var x1 = a.x + ux * 34, y1 = a.y + uy * 34, x2 = b.x - ux * 40, y2 = b.y - uy * 40;
+    var color = val === "attack" ? "#e05252" : "#4f9dde";
+    /* slight curve so opposite directions don't overlap */
+    var mx = (x1 + x2) / 2 - uy * 16, my = (y1 + y2) / 2 + ux * 16;
+    svg += '<path d="M' + x1 + ' ' + y1 + ' Q' + mx + ' ' + my + ' ' + x2 + ' ' + y2 +
+      '" fill="none" stroke="' + color + '" stroke-width="' + Math.min(5, 1.6 + cnt * 0.5) + '" opacity="0.85"/>';
+    var ang = Math.atan2(y2 - my, x2 - mx);
+    svg += '<polygon points="' + x2 + ',' + y2 + ' ' +
+      (x2 - 11 * Math.cos(ang - 0.42)) + ',' + (y2 - 11 * Math.sin(ang - 0.42)) + ' ' +
+      (x2 - 11 * Math.cos(ang + 0.42)) + ',' + (y2 - 11 * Math.sin(ang + 0.42)) +
+      '" fill="' + color + '"/>';
+    if(cnt > 1) svg += '<text x="' + mx + '" y="' + (my - 4) + '" fill="' + color +
+      '" font-size="13" font-weight="bold" text-anchor="middle">×' + cnt + "</text>";
+  });
+  for(var id = 0; id < res.n; id++){
+    var p2 = pos(id, res.n);
+    var isTraitor = res.traitors.indexOf(id) >= 0;
+    var fill = isFinal
+      ? (res.decisions[id] === "attack" ? "#5a2323" : "#1f3a52")
+      : (isTraitor ? "#4a3410" : "#2e3d24");
+    var stroke = id === res.commander ? "#e0a83c" : (isTraitor ? "#e0a83c" : "#7a9a5e");
+    svg += '<circle cx="' + p2.x + '" cy="' + p2.y + '" r="32" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (id === res.commander ? 3.5 : 2) + '"/>';
+    svg += '<text x="' + p2.x + '" y="' + (p2.y - 4) + '" fill="#f3e9d7" font-size="19" text-anchor="middle">' +
+      (id === res.commander ? "👑" : (isTraitor ? "🕵️" : "🛡️")) + "</text>";
+    svg += '<text x="' + p2.x + '" y="' + (p2.y + 16) + '" fill="#f3e9d7" font-size="13" font-weight="bold" text-anchor="middle">' +
+      NAMES[id] + " #" + id + "</text>";
+    if(isFinal) svg += '<text x="' + p2.x + '" y="' + (p2.y + 50) + '" fill="' +
+      (res.decisions[id] === "attack" ? "#ff8f8f" : "#8fc6f2") +
+      '" font-size="14" font-weight="bold" text-anchor="middle">' +
+      (res.decisions[id] === "attack" ? "⚔️ 進攻" : "🏳️ 撤退") + "</text>";
+  }
+  $("stage").innerHTML = svg;
+  /* --- message list --- */
+  if(isFinal){
+    $("roundTitle").textContent = "🏁 所有輪次完成，進入多數決";
+    $("msgList").innerHTML = res.loyal.map(function(id){
+      return "<li>" + gname(id, res) + "（忠誠）決策：" + vspan(res.decisions[id]) + "</li>";
+    }).join("");
+  } else {
+    $("roundTitle").textContent = step === 0
+      ? "第 1 輪：指揮官向所有副將下令"
+      : "第 " + (step + 1) + " 輪：副將互相轉述（OM(" + (res.m - step) + ") 子實例）";
+    var cap = 120;
+    $("msgList").innerHTML = msgs.slice(0, cap).map(function(msg){
+      return "<li>" + gname(msg.from, res) + " → " + gname(msg.to, res) + "：「" + vspan(msg.value) + "」" +
+        (msg.lied ? ' <span class="badge bad">說謊（應轉述' + (msg.intended === "attack" ? "進攻" : "撤退") + "）</span>" : "") + "</li>";
+    }).join("") + (msgs.length > cap ? "<li class='muted'>…另有 " + (msgs.length - cap) + " 則訊息（圖中以 ×N 合併顯示）</li>" : "");
+  }
+  /* --- decisions table + verdict (always visible) --- */
+  var rows = "";
+  for(var d = 0; d < res.n; d++){
+    var isT = res.traitors.indexOf(d) >= 0;
+    var voteHtml = d === res.commander
+      ? '<span class="muted">下令者本人</span>'
+      : (res.votes[d] || []).map(function(v){
+          return (v.kind === "direct" ? "直達" : "經" + NAMES[v.from] + "轉述") + "：" + vspan(v.value);
+        }).join("<br>");
+    var atk = d === res.commander ? null :
+      (res.votes[d] || []).filter(function(v){ return v.value === "attack"; }).length;
+    var tot = d === res.commander ? null : (res.votes[d] || []).length;
+    rows += "<tr><td>" + gname(d, res) + "</td><td>" + (isT ? "🕵️ 叛徒" : "🛡️ 忠誠") + "</td><td>" + voteHtml +
+      "</td><td>" + (atk == null ? "—" : "進攻 " + atk + " / 撤退 " + (tot - atk) + (atk * 2 === tot ? "（平手→預設撤退）" : "")) +
+      '</td><td class="decision">' + vspan(res.decisions[d]) + (isT ? ' <small class="muted">（叛徒不受約束）</small>' : "") + "</td></tr>";
+  }
+  $("decisionBody").innerHTML = rows;
+  var v = $("verdict");
+  if(res.agreement && res.validity !== false){
+    v.innerHTML = "✅ 達成共識：所有忠誠將軍一致決策 " + vspan(res.loyalDecisions[0]) +
+      (res.commanderLoyal ? "，且符合指揮官命令（有效性成立）。" : "（指揮官為叛徒，一致性仍成立）。");
+  } else if(res.agreement && res.validity === false){
+    v.innerHTML = "⚠️ 忠誠將軍彼此一致（" + vspan(res.loyalDecisions[0]) + "），但違反忠誠指揮官的命令——有效性失敗。";
+  } else {
+    v.innerHTML = "❌ 共識分裂：忠誠將軍決策不一致（" +
+      res.loyal.map(function(id){ return NAMES[id] + "：" + (res.decisions[id] === "attack" ? "進攻" : "撤退"); }).join("、") +
+      "）。" + (res.thresholdOk ? "注意：門檻成立卻分裂，通常表示實際叛徒數超過 f。" : "這正是 N &lt; 3f+1 時的理論下界。");
+  }
+}
+function stopPlay(){
+  if(state.timer){ clearInterval(state.timer); state.timer = null; $("playBtn").textContent = "⏵ 自動播放"; }
+}
+$("prevBtn").addEventListener("click", function(){ stopPlay(); state.step = Math.max(0, state.step - 1); $("stepRange").value = state.step; render(); });
+$("nextBtn").addEventListener("click", function(){ stopPlay(); state.step = Math.min(state.result.roundCount, state.step + 1); $("stepRange").value = state.step; render(); });
+$("stepRange").addEventListener("input", function(e){ stopPlay(); state.step = parseInt(e.target.value, 10); render(); });
+$("playBtn").addEventListener("click", function(){
+  if(state.timer){ stopPlay(); return; }
+  if(state.step >= state.result.roundCount) state.step = 0;
+  $("playBtn").textContent = "⏸ 暫停";
+  state.timer = setInterval(function(){
+    if(state.step >= state.result.roundCount){ stopPlay(); return; }
+    state.step++; $("stepRange").value = state.step; render();
+  }, 1400);
+  render();
+});
+$("runBtn").addEventListener("click", run);
+$("randomTraitorsBtn").addEventListener("click", function(){
+  var n = parseInt($("nInput").value, 10), f = parseInt($("fInput").value, 10);
+  var rng = mulberry32((parseInt($("seedInput").value, 10) || 0) + Date.now() % 100000);
+  var ids = []; for(var i = 0; i < n; i++) ids.push(i);
+  ids.sort(function(){ return rng() - 0.5; });
+  setTraitors(ids.slice(0, Math.min(f, n)));
+  run();
+});
+$("nInput").addEventListener("change", function(){ rebuildSelectors(true); });
+$("fInput").addEventListener("change", updateThreshold);
+
+var PRESETS = {
+  loyal4:      {n:4, f:1, order:"attack", strategy:"split", commander:0, traitors:[3], seed:42},
+  traitorCmd4: {n:4, f:1, order:"attack", strategy:"split", commander:0, traitors:[0], seed:42},
+  fail3:       {n:3, f:1, order:"attack", strategy:"opposite", commander:0, traitors:[2], seed:42},
+  seven:       {n:7, f:2, order:"attack", strategy:"split", commander:0, traitors:[5,6], seed:42},
+  six:         {n:6, f:2, order:"attack", strategy:"split", commander:0, traitors:[0,5], seed:42},
+  ten:         {n:10, f:3, order:"retreat", strategy:"random", commander:0, traitors:[7,8,9], seed:7}
+};
+function applyPreset(name){
+  var p = PRESETS[name]; if(!p) return;
+  $("nInput").value = p.n; $("fInput").value = p.f;
+  $("orderSel").value = p.order; $("strategySel").value = p.strategy;
+  $("seedInput").value = p.seed;
+  rebuildSelectors(false);
+  $("cmdSel").value = p.commander;
+  setTraitors(p.traitors);
+  run();
+}
+$("presets").addEventListener("click", function(e){
+  var b = e.target.closest("button[data-preset]");
+  if(b) applyPreset(b.getAttribute("data-preset"));
+});
+
+rebuildSelectors(false);
+setTraitors([3]);
+run();
+
+window.__app = {
+  runOM: runOM,
+  simulate: runOM,
+  majority: majority,
+  flip: flip,
+  mulberry32: mulberry32,
+  traitorSend: traitorSend,
+  STRATEGIES: STRATEGIES,
+  PRESETS: PRESETS,
+  applyPreset: applyPreset,
+  getResult: function(){ return state.result; },
+  getState: function(){ return state; },
+  setStep: function(s){ state.step = s; $("stepRange").value = s; render(); }
+};
+</script>
+</body>
+</html>
